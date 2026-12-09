@@ -1,0 +1,59 @@
+# Builds the web app (frontend) and publishes it to GitHub Pages.
+# TEST / PILOT ONLY: this site is public. No real business data, no secrets.
+# The backend address is a plain repository VARIABLE (Settings > Secrets and variables >
+# Actions > Variables > API_URL). It is public by nature, because it is baked into the site.
+name: Deploy web app to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["frontend/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - name: Build (served from /ims/)
+        run: npm run build
+        env:
+          VITE_BASE_PATH: /ims/
+          VITE_API_URL: ${{ vars.API_URL }}
+      # Single-page app: unknown addresses fall back to the app (needed once there are screens).
+      - run: cp dist/index.html dist/404.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: frontend/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4

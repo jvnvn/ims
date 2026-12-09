@@ -1,0 +1,54 @@
+[project]
+name = "ims-backend"
+version = "0.0.1"
+description = "Inventory Management System backend (Phase 0 skeleton)"
+requires-python = ">=3.11"
+dependencies = [
+  "fastapi>=0.115",
+  "uvicorn[standard]>=0.30",
+  "sqlalchemy>=2.0",
+  "psycopg[binary]>=3.2",
+  "alembic>=1.13",
+  "pydantic-settings>=2.4",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8",
+  "httpx>=0.27",
+  "ruff>=0.6",
+  "mypy>=1.11",
+]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["."]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "S"]
+
+[tool.ruff.lint.per-file-ignores]
+# Tests may use plain asserts and obviously fake dummy passwords (never real ones).
+"../tests/**" = ["S101", "S106"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+files = ["app", "../migrations", "../tests"]
+# Alembic's migration scripts and our own tests live outside the package folder.
+explicit_package_bases = true
+mypy_path = "."
+
+[tool.pytest.ini_options]
+testpaths = ["../tests"]
+markers = [
+  "cross_business: tests that prove one business can never see or change another business's data. Run before every release.",
+]

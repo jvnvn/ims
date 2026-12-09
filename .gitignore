@@ -1,0 +1,50 @@
+# Local-only: portable PostgreSQL, local data, local passwords
+.local/
+env/development.env
+env/test.env
+env/*.secret
+
+# Python
+backend/.venv/
+__pycache__/
+*.pyc
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+*.egg-info/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+
+# Never commit
+*.pem
+*.key
+service-account*.json
+
+# Safety nets (belt and braces)
+*.env
+.env
+.env.*
+!*.env.example
+!.env.example
+*.dump
+*.backup
+*.sqlite
+*.sqlite3
+*.log
+pgdata/
+postgres-data/
+dist/
+build/
+coverage/
+*.tsbuildinfo
+.venv/
+venv/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.p12
+*.pfx
+id_rsa*
