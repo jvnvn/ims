@@ -18,7 +18,14 @@ target_metadata = None
 
 
 def run_migrations_online() -> None:
-    engine = create_engine(get_settings().database_url(migrator=True), poolclass=pool.NullPool)
+    settings = get_settings()
+    engine = create_engine(
+        settings.database_url(migrator=True),
+        poolclass=pool.NullPool,
+        # Same encryption settings as the backend; longer wait because a sleeping cloud
+        # database can need a few seconds to wake up.
+        connect_args=settings.connect_args(timeout=15),
+    )
     with engine.connect() as connection:
         context.configure(connection=connection, target_metadata=target_metadata)
         with context.begin_transaction():

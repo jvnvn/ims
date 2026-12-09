@@ -136,3 +136,67 @@ def test_live_cors_refuses_local_and_plain_http_origins() -> None:
     for bad in ("http://localhost:5173", "http://example.org"):
         with pytest.raises(ValidationError):
             make(**live, cors_allowed_origins=bad)
+
+
+# --- Encryption options and the remote migration helper ---
+
+
+def test_connect_args_default_has_no_root_certificate() -> None:
+    args = make(app_env="development").connect_args()
+    assert args == {"connect_timeout": 3, "sslmode": "prefer"}
+
+
+def test_verify_full_with_system_certificates_reaches_the_connection() -> None:
+    settings = make(
+        app_env="test",
+        db_name="x_test",
+        db_host="db.example.org",
+        db_sslmode="verify-full",
+        db_sslrootcert="system",
+    )
+    args = settings.connect_args(timeout=15)
+    assert args == {"connect_timeout": 15, "sslmode": "verify-full", "sslrootcert": "system"}
+
+
+def test_remote_database_with_weak_encryption_is_still_refused_with_root_cert_set() -> None:
+    with pytest.raises(ValidationError):
+        make(
+            app_env="test",
+            db_name="x_test",
+            db_host="db.example.org",
+            db_sslmode="prefer",
+            db_sslrootcert="system",
+        )
+
+
+def test_env_file_can_be_ignored(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    from app import config
+
+    (tmp_path / "test.env").write_text("DB_NAME=from_file_test\n")
+    monkeypatch.setattr(config, "ENV_DIR", tmp_path)
+    assert config._env_file_for("test") == tmp_path / "test.env"
+    monkeypatch.setenv("IMS_IGNORE_ENV_FILE", "1")
+    assert config._env_file_for("test") is None
+
+
+def test_live_never_reads_env_files(monkeypatch: pytest.MonkeyPatch, tmp_path: Any) -> None:
+    from app import config
+
+    (tmp_path / "live.env").write_text("DB_NAME=x\n")
+    monkeypatch.setattr(config, "ENV_DIR", tmp_path)
+    assert config._env_file_for("live") is None
+
+
+def test_requirements_file_matches_pyproject() -> None:
+    """Render installs from requirements.txt, so it must list exactly the pyproject packages."""
+    import tomllib
+    from pathlib import Path
+
+    backend = Path(__file__).resolve().parents[2] / "backend"
+    declared = tomllib.loads((backend / "pyproject.toml").read_text())["project"]["dependencies"]
+    listed = [
+        line.strip()
+        for line in (backend / "requirements.txt").read_text().splitlines()
+        if line.strip() and not line.lstrip().startswith("#")
+    ]
+    assert sorted(listed) == sorted(declared)

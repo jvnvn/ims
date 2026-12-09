@@ -1,0 +1,9 @@
+# Used by Render (and any plain "pip install -r requirements.txt" setup) to install the backend.
+# Keep identical to "dependencies" in pyproject.toml. A test fails when the two drift apart.
+# Development tools (pytest, ruff, mypy) are not needed to run the backend and are not listed.
+fastapi>=0.115
+uvicorn[standard]>=0.30
+sqlalchemy>=2.0
+psycopg[binary]>=3.2
+alembic>=1.13
+pydantic-settings>=2.4

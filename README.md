@@ -13,7 +13,7 @@ Planning documents (the source of truth) are in `D:\IMS`.
 | `tests/` | `backend/` tests and the `cross_business/` suite (runs before every release). |
 | `env/` | Settings per environment. Only `.example` files are saved in git. No secrets. |
 | `scripts/` | Helper that runs the local database. |
-| `docs/` | Cloud setup checklist, environments, row-level-security test plan, later list. |
+| `docs/` | Cloud setup checklist, environments, free pilot setup (Render + Neon), row-level-security test plan, later list. |
 | `.local/` | Local database and downloads. Created by setup. Not saved in git. |
 
 ## First time (about 5 to 10 minutes)

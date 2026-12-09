@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # supports it (fine on your own computer). A database on another computer must use
     # "require" or stronger; this is checked below.
     db_sslmode: SslMode = "prefer"
+    # Optional: where PostgreSQL finds the trusted certificate authorities when DB_SSLMODE is
+    # verify-ca or verify-full. "system" means the computer's own trusted list (needs a recent
+    # PostgreSQL client library). Empty = the library's default.
+    db_sslrootcert: str = ""
 
     # Websites allowed to call this backend from a browser, comma separated, exact origins only
     # (for example https://jvnvn.github.io). No wildcard. Default: the local dev page only.
@@ -111,10 +115,19 @@ class Settings(BaseSettings):
             database=self.db_name,
         )
 
+    def connect_args(self, *, timeout: int = 3) -> dict[str, str | int]:
+        """Extra connection options for the database driver (encryption and time limit)."""
+        args: dict[str, str | int] = {"connect_timeout": timeout, "sslmode": self.db_sslmode}
+        if self.db_sslrootcert:
+            args["sslrootcert"] = self.db_sslrootcert
+        return args
+
 
 def _env_file_for(app_env: str) -> Path | None:
     if app_env == "live":
         return None  # live never reads local files
+    if os.environ.get("IMS_IGNORE_ENV_FILE") == "1":
+        return None  # used by the remote migration helper so local passwords are never mixed in
     path = ENV_DIR / f"{app_env}.env"
     return path if path.is_file() else None
 
