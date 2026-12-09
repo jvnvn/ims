@@ -58,5 +58,81 @@ def test_valid_live_settings_are_accepted() -> None:
         db_name="ims",
         db_password="x",
         db_migrator_password="y",
+        cors_allowed_origins="https://example.org",
     )
     assert settings.app_env == "live"
+
+
+# --- Encrypted database connection (DB_SSLMODE) ---
+
+
+def test_sslmode_is_optional_on_this_computer() -> None:
+    assert make(app_env="development").db_sslmode == "prefer"
+    assert make(app_env="development", db_sslmode="disable").db_sslmode == "disable"
+
+
+def test_sslmode_bad_value_is_refused() -> None:
+    with pytest.raises(ValidationError):
+        make(app_env="test", db_name="x_test", db_sslmode="maybe")
+
+
+@pytest.mark.parametrize("mode", ["disable", "prefer"])
+def test_remote_database_refuses_unencrypted_modes(mode: str) -> None:
+    with pytest.raises(ValidationError):
+        make(app_env="test", db_name="x_test", db_host="db.example.org", db_sslmode=mode)
+
+
+def test_remote_database_accepts_require() -> None:
+    settings = make(
+        app_env="test", db_name="x_test", db_host="db.example.org", db_sslmode="require"
+    )
+    assert settings.db_sslmode == "require"
+
+
+def test_sslmode_reaches_the_database_connection(monkeypatch: pytest.MonkeyPatch) -> None:
+    from app import db
+
+    captured: dict[str, Any] = {}
+
+    def fake_create_engine(url: Any, **kwargs: Any) -> object:
+        captured.update(kwargs)
+        return object()
+
+    monkeypatch.setattr(db, "create_engine", fake_create_engine)
+    monkeypatch.setattr(
+        db,
+        "get_settings",
+        lambda: make(
+            app_env="test", db_name="x_test", db_host="db.example.org", db_sslmode="require"
+        ),
+    )
+    db.get_engine.cache_clear()
+    try:
+        db.get_engine()
+    finally:
+        db.get_engine.cache_clear()
+    assert captured["connect_args"]["sslmode"] == "require"
+
+
+# --- Websites allowed to call the backend (CORS_ALLOWED_ORIGINS) ---
+
+
+@pytest.mark.parametrize(
+    "bad", ["*", "https://*.example.org", "jvnvn.github.io", "https://jvnvn.github.io/ims/"]
+)
+def test_cors_refuses_wildcards_and_malformed_origins(bad: str) -> None:
+    with pytest.raises(ValidationError):
+        make(app_env="test", db_name="x_test", cors_allowed_origins=bad)
+
+
+def test_live_cors_refuses_local_and_plain_http_origins() -> None:
+    live: dict[str, Any] = {
+        "app_env": "live",
+        "db_host": "/cloudsql/x:y:z",
+        "db_name": "ims",
+        "db_password": "x",
+        "db_migrator_password": "y",
+    }
+    for bad in ("http://localhost:5173", "http://example.org"):
+        with pytest.raises(ValidationError):
+            make(**live, cors_allowed_origins=bad)

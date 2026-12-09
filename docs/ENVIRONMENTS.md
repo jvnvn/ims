@@ -18,7 +18,13 @@ Source: Security design, section 8. Separate test and live. No real customer dat
 3. **Guards** stop dangerous mixes. The backend will not start if live points at a local or
    `_test`/`_dev` database, if live has no passwords, if test does not use a `_test` database, or if
    development points at a non-local database. Covered by `tests/backend/test_config_guards.py`.
-4. **Two database logins** (least privilege):
+4. **Encrypted database connection** (`DB_SSLMODE`): optional on this computer (`prefer`). A
+   database on another computer (for example Neon) must use `require` or stronger, otherwise the
+   backend will not start. Cloud SQL sockets (`/cloudsql/...`) are exempt (Google encrypts them).
+5. **Websites allowed to call the backend** (`CORS_ALLOWED_ORIGINS`): a comma-separated list of exact
+   origins, never `*`. Default is the local page only. Live must be https and not local. The free
+   pilot adds `https://jvnvn.github.io`. This list is not secret.
+6. **Two database logins** (least privilege):
    - `ims_app`: the running backend. Cannot create tables, cannot skip row-level security.
    - `ims_migrator`: only the migration tool, run at release time.
    - Later (Phase 1): a separate owner-tools login with no permission on stock tables, and a

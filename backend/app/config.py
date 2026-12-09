@@ -16,12 +16,15 @@ import os
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
+from urllib.parse import urlsplit
 
 from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 from sqlalchemy.engine import URL
 
 AppEnv = Literal["development", "test", "live"]
+SslMode = Literal["disable", "prefer", "require", "verify-ca", "verify-full"]
+ENCRYPTED_SSL_MODES = {"require", "verify-ca", "verify-full"}
 
 ENV_DIR = Path(__file__).resolve().parents[2] / "env"
 LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
@@ -37,6 +40,15 @@ class Settings(BaseSettings):
     db_name: str = "ims_dev"
     db_user: str = "ims_app"
     db_password: str = ""
+
+    # Encrypted database connection (PostgreSQL "sslmode"). "prefer" = encrypt when the server
+    # supports it (fine on your own computer). A database on another computer must use
+    # "require" or stronger; this is checked below.
+    db_sslmode: SslMode = "prefer"
+
+    # Websites allowed to call this backend from a browser, comma separated, exact origins only
+    # (for example https://jvnvn.github.io). No wildcard. Default: the local dev page only.
+    cors_allowed_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
 
     # Migration login (only the migration tool uses this one, never the running backend).
     db_migrator_user: str = "ims_migrator"
@@ -62,7 +74,32 @@ class Settings(BaseSettings):
                 raise ValueError("development: database must be on this computer")
             if not self.db_name.endswith("_dev"):
                 raise ValueError("development: database name must end with _dev")
+        self._guard_database_encryption()
+        self._guard_cors_origins()
         return self
+
+    def _guard_database_encryption(self) -> None:
+        is_local = self.db_host in LOCAL_HOSTS or self.db_host.startswith("/")  # "/" = socket
+        if not is_local and self.db_sslmode not in ENCRYPTED_SSL_MODES:
+            raise ValueError("a database on another computer needs DB_SSLMODE=require or stronger")
+
+    def _guard_cors_origins(self) -> None:
+        for origin in self.cors_origins:
+            parts = urlsplit(origin)
+            if "*" in origin:
+                raise ValueError("CORS_ALLOWED_ORIGINS: wildcards are not allowed")
+            if parts.scheme not in {"http", "https"} or not parts.netloc:
+                raise ValueError(f"CORS_ALLOWED_ORIGINS: not a valid origin: {origin!r}")
+            if parts.path or parts.query or parts.fragment or origin.endswith("/"):
+                raise ValueError(f"CORS_ALLOWED_ORIGINS: origin must have no path: {origin!r}")
+            if self.app_env == "live" and parts.scheme != "https":
+                raise ValueError("live: CORS origins must use https")
+            if self.app_env == "live" and parts.hostname in LOCAL_HOSTS:
+                raise ValueError("live: CORS origins must not be a local computer")
+
+    @property
+    def cors_origins(self) -> list[str]:
+        return [o.strip() for o in self.cors_allowed_origins.split(",") if o.strip()]
 
     def database_url(self, *, migrator: bool = False) -> URL:
         return URL.create(
